@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 42: tested Color Card big-win banner, VIP daily coins (admin + automatic payout), and the new VIP 6-9 full-screen video entry effects. Backend pytest 6/6 passed. Admin GET/PUT /api/admin/vip-daily works: non-admin gets 403, negative values are clamped to 0, bad type gets 422. /api/pay/config vip_levels include daily_coins. Payout: a TEST VIP8 user got exactly +321 coins within about 20s, with a wallet_logs vip_daily row, a notification and vip_daily_day set. No second payment after two more loops. Amounts were reset to 0 afterwards. Big win was triggered for real: owner bet 10K on black/pink/blue/white, won 5x on Pink (+50,000). In owner room bae6e3b35177463ab0cc32fa606303ee, game-bigwin-banner appeared within about 2s of the reveal. It slid in from the right (x=328 -> x=8), stayed until about 7s and then left, showing 'Owner hit 5x on Pink!' and '+50,000 coins · Color Card'. Owner Panel referral tab shows vip-daily-admin with inputs 1..9. Saving shows the toast 'VIP daily coins saved'. The Noble page showed vip-daily-coins-2 '500 daily' only for level 2. Noble preview for VIP 6/7/8/9 plays /ventry/vip{6..9}.mp4 (H.264, readyState 4, plays, closes on end) with no old overlay. VIP4 still uses the old VipEntryEffect overlay. In the room, a TEST VIP9 user entering via API made the owner's screen play /ventry/vip9.mp4 with 'TEST_Vip9Room entered the room'. Mobile viewport 400x800.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "game_settle / GAME_BIG_WIN", "issue": "A round is settled only when someone calls /api/game/state (or bets in a later round). If nobody is in the game at reveal time, the winner's coins and the big-win banner are delayed until someone opens the game. GAME_BIG_WIN is kept in process memory, so it is not shared across workers or restarts."},
+      {"endpoint": "PUT /api/admin/vip-daily", "issue": "Guarded by require_ref_admin, so referral-panel admins (not only the owner) can set VIP daily coins through the API. The UI shows it to the owner only. Consider require_owner."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Noble page VIP 6-9 cards", "issues": ["The entry preview thumbnail still shows the old creature image and name (e.g. 'Entry · Imperial Golden Dragon' for VIP9), but the preview now plays a different video (phoenix/throne). The thumbnail and label don't match the new effect."]},
+      {"screen": "Room video entry", "issues": ["The name label at top 31% overlaps the 'Pick' button on the empty stage (cosmetic, existing behaviour)."]},
+      {"screen": "BigWinBanner", "issues": ["The exit animation inherits the 9s transition, so the node stays mounted off-screen for a few seconds after hiding. It is not visible, so this is harmless; could use exit={{opacity:0, transition:{duration:0.3}}}."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter42_bigwin_vipdaily.py", "/app/test_reports/pytest/iter42.xml"],
+  "action_items": [
+    "Optional: update the VIP 6-9 entry thumbnail and label on the Noble page to match the new videos",
+    "Optional: restrict PUT /api/admin/vip-daily to the owner",
+    "Clean up the main agent's test user vipd9785@gmail.com (user_7ad6b9821bfe, created 2026-12-07, got the +777 vip_daily) if it is a test account"
+  ],
+  "critical_code_review_comments": [
+    "vip_daily_payout uses an atomic update guarded by vip_daily_day, so it cannot pay twice even with several loops. Good.",
+    "Setting a daily amount pays every real active VIP of that level right away (live data: VIP7 x3, VIP4/6/9/1 x1). Testers must use levels with no real VIPs; this run used 8 and 2.",
+    "The check-in popup can appear about 3-5s after the page loads and blocks clicks. This is a test artifact, not a bug."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter42_bigwin_vipdaily.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_VipDaily (VIP8) and TEST_Vip9Room (VIP9) users and deleted both along with their wallet_logs, notifications and presence. Owner placed one 40K real bet (owner role, unlimited) and won 50K. vip_levels daily_coins are all reset to 0.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To trigger a big win, bet 10000 on black/pink/blue/white as owner during betting (left>5s, round=38s, bet=30s), call /api/game/state after the reveal, and watch the room. The banner shows once per round id (sessionStorage key game_bigwin_seen). For the VIP daily test, use level 8 or 2 (no real active VIPs) and reset to 0 afterwards. Close the check-in popup (checkin-popup-later) after waiting about 5s."
+}

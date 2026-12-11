@@ -1,0 +1,41 @@
+{
+  "summary": "Tested Sheep Fight HAGO rework (backend WS + physics + UI), wealth crown badges (backend and UI), Developer Panel level rows, and the room page loading. Sheep backend passed 10/10. Sheep UI worked end to end on a 400x800 viewport. Wealth crowns were correct for levels 1/10/15/20 in the API and in the UI. BLOCKER: /developer and /owner both crash with 'Element type is invalid' because frontend/src/components/UploaderAdmin.jsx is an empty 0-byte file in the restored zip, so the UploaderAdmin import is undefined. Because of this the Developer Panel LevelList could only be checked by reading the code (the wealth/charm badge ImgField has been removed).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "sheep_bot", "issue": "The bot sends a sheep at every 2s cooldown. A player who does nothing drops from 100 HP to 0 in about 32s. Working as coded, but it may be too aggressive for practice mode."},
+      {"endpoint": "level_badges", "issue": "charm_badge still comes from the badge field in charm_levels. The Developer Panel can no longer set it, so only legacy data can show a charm badge. This is probably intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "DeveloperPanel (/developer)", "issue": "Page crashes with 'Element type is invalid... Check the render method of DeveloperPanel'. UploaderAdmin.jsx is 0 bytes, so the named import UploaderAdmin is undefined.", "selector": "dev-wealth-section", "priority": "CRITICAL"},
+      {"component": "OwnerPanel (/owner) UsersTab", "issue": "Same crash: line 114 renders {isOwner && <UploaderAdmin />} from the empty file.", "selector": "n/a", "priority": "CRITICAL"},
+      {"component": "SheepLobby rules", "issue": "The rules text still says 'the next one is ready after 5 seconds', but the cooldown is now 2s.", "selector": "sheep-rules", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "SheepGame", "issues": ["A brown plank divider (w-full h-3 in QueueColumn) sticks out at the left edge in the middle of the screen and looks out of place", "At 0 HP a sliver of green still shows in the HP bar", "sendSfx plays on every tap even when the server denies it (cooldown), so the send sound and the deny sound play together"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter31_sheep_hago.py", "/app/backend/tests/ui_setup_iter31_wealth.py", "/app/test_reports/pytest/pytest_iter31.xml"],
+  "action_items": [
+    "CRITICAL: Rebuild frontend/src/components/UploaderAdmin.jsx (empty after the zip restore) as a named export UploaderAdmin. It should manage the track_uploader flag via POST /api/admin/users/{uid}/uploader. /developer and /owner crash until this is done.",
+    "frontend/src/components/ui/select.jsx is also 0 bytes. Nothing imports it now, but restore the shadcn select.",
+    "Change the SheepLobby rules text from 5 seconds to 2 seconds.",
+    "Optional: tone down the practice bot's send rate."
+  ],
+  "critical_code_review_comments": [
+    "The sheep physics look sound. Push speed is 20*clamp(2.4*(wa-wb)/(wa+wb)): w2 vs w1 gives 16/s, and heavy vs light is capped at 20/s. Equal weights stall (verified). A stack of 3 small sheep beats one size-2 sheep.",
+    "The space check runs before the queue and cooldown are consumed, which is correct. Deny reasons verified: invalid/cooldown/space.",
+    "SheepGame shows the enemy next sheep for the first enemy player only. In 2v2 the second enemy's next sheep is not shown.",
+    "backend/tests/cleanup_tracked.py is also an empty file from the restore."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter31_sheep_hago.py", "/app/backend/tests/ui_setup_iter31_wealth.py"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~80% (sheep lobby/game/result, wealth badge UI and room load pass; Developer and Owner panels crash)"},
+  "seed_data_creation": "Temporarily set wealth_levels (1/10/15/20 at exp 1000001+) using a temporary developer session (test31_*). Restored to the original [] and deleted the session. Deleted the 4 TEST_w* users, the sheep TEST users and the TEST_iter31_room room by id/email.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use python -m pytest without '-p no:xdist' (pytest.ini adds -n). The splash screen covers the app for about 3.5s, so wait for [data-testid=app-splash] to be detached before clicking. Sheep pages use pointerdown on sheep-lane-N, so use dispatch_event('pointerdown'). Developer session: insert a user_sessions doc for user_af4e338e9f8c (see ui_setup_iter31_wealth.py; its 'cleanup' argument restores the settings). Once UploaderAdmin is fixed, retest /developer: dev-wealth-row-* exist and dev-wealth-badge-*/dev-charm-badge-* are absent.",
+  "rca of the issue": "The DeveloperPanel and OwnerPanel crash is not caused by this change. The user zip contained a 0-byte UploaderAdmin.jsx (and ui/select.jsx). The 'Workspace baseline' commit already has it empty. Importing a named export from an empty module gives undefined, so React fails when rendering <UploaderAdmin />."
+}

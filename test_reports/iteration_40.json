@@ -1,0 +1,61 @@
+{
+  "summary": "Tested the Invite & Earn referral event (backend and UI), admin Event Banners (Owner panel Store tab, home carousel, /event/<id>), and the Golden Crystal hourly pool (send gift, back coins, candidates, pool sheet, candidate FX, settle loop, pool_win banner), plus a regression check of the room carousel 'Invite 3M' card. Viewport was 400x800. Backend: 12 of 13 pytest cases pass. The one failure is a real bug: a pool candidate is credited 300 or 400 coins instead of 500. Frontend: everything works except the pool-candidate-fx overlay, which never showed because useRoom.js dropped 'pool_candidate' messages. I fixed that with a one-line change and confirmed the FX shows for about 3 s.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/rooms/{id}/gift (golden_crystal) -> pool_gift_sent", "issue": "A pool candidate does not get 500 back. The code does back = random(100/200/300) + (500-300), so a candidate gets 300, 400 or 500. Seen 3 times, with back=400 and candidate=true. The chat line always says 'got 500 coins back', so the message and the coins credited don't match. Fix: when cand is true, set back = 500 + the sum of the other (count-1) random rolls, i.e. replace one roll with 500 instead of adding 200.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{id}/gift (pool gift)", "issue": "wallet_logs gift_in for the receiver records diamonds=total (1000), but the receiver is credited only 700 (70%)."},
+      {"endpoint": "referral_check (clone app rule)", "issue": "The rule 'same fp + same IP within 2 days' flagged every new headless-browser user as 'Illegal: clone app / same phone'. That is expected in the test environment. In production it is a false-positive risk: same-model phones on the same carrier CGNAT IP (common on Jio/Airtel) will have the same fp and IP."},
+      {"endpoint": "ref_event_payout", "issue": "Monthly top-3 prizes are paid only lazily, when someone calls GET /api/events/referral. Consider triggering this from a background loop like pool_loop."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "hooks/useRoom.js message effect filter", "issue": "Only gift/enter/emoji/react messages were forwarded to onEffect, so 'pool_candidate' never reached Room.jsx. As a result pool-candidate-fx never showed, and the pool-ws refresh on a new candidate never fired. FIXED by tester: added 'pool_candidate' to the list. Verified that the FX appears and auto-hides after about 3 s.", "selector": "[data-testid='pool-candidate-fx']", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [
+      {"flow": "Pool badge after sending a Golden Crystal", "issue": "pool-badge and pool-sheet-amount refresh only every 15 s or on pool_candidate/pool_win events. After a normal pool_back send the amount stays stale for up to 15 s. Dispatch the 'pool-ws' event (or reload /pool) in onGiftSent.", "affected_selectors": ["[data-testid='pool-badge']"]}
+    ],
+    "design_issues": [
+      {"screen": "Room pool-candidate-fx", "issues": ["The rotating, blurred conic-gradient ring renders as a large irregular yellow blob behind the avatar rather than a clean golden frame. Reduce the blur, keep it circular (aspect-square) and make it thinner."]},
+      {"screen": "Referral leaderboard", "issues": ["Shows '1 invites'. Pluralize correctly."]},
+      {"screen": "Owner Store tab", "issues": ["After adding a banner, content and link stay filled (only the name resets). Also, URL.createObjectURL is called on every render, which leaks object URLs."]}
+    ]
+  },
+  "passed_tests": [
+    "GET /api/events/referral: 3M coins, prizes 20M/15M/10M, period 10th to next 10th, my_id, can_join",
+    "POST /api/events/referral/join by a new pinged user: both inviter and new user +3,000,000 coins; inviter has my_invites=1 and appears on the leaderboard",
+    "Same new user joining again -> 400 'already rewarded'; temp mail (mailinator) -> 400 Illegal; no device -> 400; user older than 10 days -> can_join false and 400 'Not a new user'; unknown inviter -> 400",
+    "POST /api/admin/store type=banner with content, link and page_image; GET /api/banners and /api/banners/{id}; 404 for an unknown id; 403 for a non-staff user",
+    "GET /api/pool: gift golden_crystal price 1000, max 6, ends_at in the future",
+    "Pool gift: sender coins -1000+back, receiver diamonds +700, pool +300 per gift, back in {100,200,300} for non-candidates",
+    "pool_settle: an old open hour with a candidate becomes settled within about 20 s, winner credited, wallet_logs kind=pool; an hour with no candidates becomes rolled",
+    "UI home: event-banner-referral first, admin banners follow, tap opens /event/referral; all ref-event-* sections render; dates text correct; share/copy toasts; Claim via UI succeeds (toast, ref-event-joined, ref-event-rank-1); old user sees ref-event-not-new; event-back works",
+    "UI Owner panel: choosing Event Banner shows banner-extra-fields and hides price; add banner -> shown in home carousel -> /event/<id> shows event-banner-image, event-page-image, event-content with 2 clickable links, event-link with target=_blank",
+    "UI room: pool-badge shows amount with a counting-down pool-timer; pool-sheet shows amount and pool-candidate-<display_id>; gift drawer has gift-item-golden_crystal with pool-gift-tag; chat shows chat-pool_back and chat-pool_candidate lines; pool-win-banner shows the winner name and amount when settled, auto-hides after about 10 s",
+    "Regression: the room event carousel 'Invite 3M' card opens /event/referral"
+  ],
+  "test_report_links": ["/app/backend/tests/test_event_pool_iter40.py", "/app/backend/tests/ui_setup_iter40.py", "/app/test_reports/pytest/iter40.xml"],
+  "action_items": [
+    "Fix the pool_gift_sent candidate back amount: a candidate must get exactly 500 for the candidate roll (currently 300 or 400 possible)",
+    "Keep the tester fix in hooks/useRoom.js ('pool_candidate' added to the effect types)",
+    "Refresh the pool badge right after a pool gift is sent",
+    "Make the receiver gift_in wallet log for pool gifts show 700, not 1000",
+    "Consider a background trigger for the referral prize payout, and review the false-positive risk of the fp+IP clone rule",
+    "Fix minor design items: candidate FX ring, '1 invites', Store form reset"
+  ],
+  "critical_code_review_comments": [
+    "server.py pool_gift_sent: 'back += 500 - 300' assumes the first roll was 300.",
+    "EventPage Linkify uses a /g regex with .test() (lastIndex is stateful). It works by luck of split interleaving; use a non-global regex for the test.",
+    "server.py is 5,488 lines and should be split into modules (events, pool, referral).",
+    "pool_settle sends the win banner only to rooms with sockets in this process (in-memory ROOM_SOCKETS). Fine on a single worker, breaks with multiple workers."
+  ],
+  "updated_files": ["/app/frontend/src/hooks/useRoom.js", "/app/backend/tests/test_event_pool_iter40.py", "/app/backend/tests/ui_setup_iter40.py"],
+  "success_rate": {"backend": "92% (12/13)", "frontend": "95% (pool-candidate-fx was broken, now fixed)"},
+  "seed_data_creation": "Created TEST_ users, one TEST_ banner and old-hour gift_pools docs. All deleted by id afterwards. Also cleaned up: test referrals, devices, wallet_logs, notifications, room_messages in the owner room, test candidates pulled from the live pool. Live pool amount restored to 1800. Side effects left in place: owner (room owner user_b3b845ecd378) charm/diamonds rose by about 700 per pytest gift (about 2 gifts); owner room heat/treasure progress rose from the test gifts.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0 (classes rely on order). Headless browser users get flagged 'clone app / same phone' because fp and IP are shared. To test the referral Claim in the UI, intercept /api/device/ping (route.fulfill) and give the new user a python-pinged device with a unique fp, and don't log a second user into the same browser context. Candidate chance is 20%, so to test pool-candidate-fx deterministically, insert a pool_candidate doc into room_messages while in the room. To test the pool_win banner, insert an old-key open gift_pools doc with a candidate (the settle loop picks it up within about 20 s).",
+  "rca of the issue": "1) Candidate back: pool_gift_sent adds 200 on top of a random 100/200/300 roll, so the credit is 300 to 500, not a fixed 500. 2) Missing candidate FX: useRoomState only forwards a whitelist of message types to onEffect, and 'pool_candidate' was not on it."
+}

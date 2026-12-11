@@ -1,0 +1,39 @@
+{
+  "summary": "Tested iteration-34 features end to end at a 400x800 mobile viewport. Backend: 18/18 pytest pass, covering chat-settings persistence, block (403/400, blocked_me), private_message nobody plus an invalid option, VIP-only privacy rejected for non-VIP homeb, owner hide_wealth/hide_noble, stealth hiding owner from another user's room online_users, stealth profile visit not recorded, show_follows=false returning null followers/following, notif_off follow suppression, password rules plus login with the new password, feedback, reports, real LLM translate, search, clear (hidden only for me, inbox entry gone until a new message), pin sorted first, mute giving unread 0, and treasure loot 403 without presence. Frontend: treasure-widget sits next to room-heat in the top header (heat x=12..113, widget x=121..209). Gifting across the target shows treasure-falling, which then detaches. Countdown showed 58-60s and slots showed 40/40. Tapping the widget showed +31,370 treasure-plus-coins, coins went up by exactly that amount, slots changed to 'Looted', and a second tap gave the 'already looted' toast. No treasure-popup. A homeb API loot on a live box worked (200, then 400 on a repeat). In the DM, the translate button produced a real English translation. Chat Details: remark (shown in DM header and inbox), pin/mute/block-calls (persisted after reload), ocean background applied to dm-messages, Hindi auto-translate applied to all received messages, search (1 result), report (200), block leading to dm-blocked-bar and unblock, and clear (DM empty, conversation removed from inbox). Settings: all rows, VIP stealth toast for non-VIP, PM options, show_follows, blocked users page, notification toggle updating notif_off, font size, feedback, 7 FAQs, About version 2.6.0 with 6 docs, storage clear and logout all work. One visual bug: the falling box is off-center.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/chat-settings/{other_id}", "issue": "Does not check that other_id exists (GET returns 404). It upserts a chat_settings document for any string, including your own id."},
+      {"endpoint": "POST /api/reports", "issue": "Does not check that target_id exists, and reason/detail are not checked for empty values."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TreasureBox.jsx FallingBox", "issue": "The falling chest is off-center. framer-motion's inline transform (rotate/scale) overrides Tailwind's '-translate-x-1/2', so the 240px box's left edge starts at 50% of the screen. On a 400px screen it spans about x=200-440, and the chest and the 'TREASURE BOX OPEN!' text are cut off on the right (seen in a screenshot). Fix: put x: '-50%' in the motion initial/animate, or wrap the box in a non-motion div that centers it.", "selector": "[data-testid='treasure-falling']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Room treasure widget", "issues": ["The widget's endless scale pulse while a box is live keeps the element 'not stable', so automated clicks need force=True. Users are not affected.", "The '+coins' float uses text-xl under the widget and is hard to see over busy gift animations."]},
+      {"screen": "Settings > Account", "issues": ["After a user sets a password for the first time (has_password false), the usePrivacy data is not reloaded. The 'Current password' field and the 'Change Password' label only appear after visiting the page again, and an immediate second change fails with 'Current password is wrong'."]},
+      {"screen": "Settings > Storage", "issues": ["Cache size showed 0.0 MB before clearing, so the feature gives little visible feedback."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter34_chat_settings_privacy.py", "/app/test_reports/pytest/pytest_iter34.xml"],
+  "action_items": [
+    "Fix FallingBox centering in TreasureBox.jsx (framer-motion transform overrides -translate-x-1/2).",
+    "Optional: check that other_id exists in PUT /chat-settings/{id} and target_id exists in POST /reports.",
+    "Optional: reload privacy/has_password in Settings Account after a password is set successfully.",
+    "Optional: auto_translate makes one LLM call per received message (up to 200) each time a DM is opened. Consider limiting it to the latest N messages; translations are cached server-side by text."
+  ],
+  "critical_code_review_comments": [
+    "The ws call ring check (server.py ~3808) correctly uses the callee's chat_settings and accept_calls, but this was not exercised by tests (needs 2 WebSocket clients).",
+    "The stealth filter applies to online_users and the room online count, but a stealth user sitting on a seat is still visible in seats (probably expected).",
+    "TopLooters is still a full-screen overlay (treasure-top-looters) shown after the box expires, if anyone looted. It is not the opening popup, so it is within spec, but worth confirming that this is intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter34_chat_settings_privacy.py"],
+  "success_rate": {"backend": "100% (18/18)", "frontend": "97% (all flows pass; 1 visual centering bug)"},
+  "seed_data_creation": "2 TEST_it34_*@test.com users were registered (there is no delete endpoint, so they remain). TEST_-prefixed DMs exist between owner and homeb and between the TEST users and homeb. Report and feedback docs with TEST_ text were created. 2 treasure boxes (#6 and #7) were opened in room bae6e3... by owner gifting vg_5 x14 to himself (14M total; owner charm went up). Owner and homeb each looted one box. All privacy toggles for owner and homeb were reset to defaults and all users unblocked. The cleared_at that the UI test set on owner's chat_settings with homeb was removed in mongo, so owner's DM history is visible again.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0 for test_iter34 (module-scoped fixtures). Login is cookie-based. Each treasure box needs next_in coins (7M = 14x vg_5) and the next target goes up by 7M each time. The live widget pulses, so use force=True to click it. Dialogs (block/clear/logout confirm) must be accepted. Opening the DM as owner with auto_translate on triggers many LLM calls, so reset it afterwards."
+}

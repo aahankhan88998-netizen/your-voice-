@@ -1,0 +1,48 @@
+{
+  "summary": "Iter36 (mobile 400x800) of the Colour Card exit bug and the new room features. The customer bug is FIXED: closing the game with the X, browser Back, Esc or a tap outside always leaves the user in /room/<id>, and history does not drift after repeated open/close. One blocker was found and fixed during testing: the game sheet's X button (room-game-exit) was display:none, because the class [&>button.absolute]:hidden also matched it, so phone users had no visible exit. A second fix: PeopleSheet crashed the app (r.value undefined in toLocaleString) when Gifters was opened after Followers/Following. Everything else passed: lucky gift % back badge, lucky auto-combo with speed control and stop, seat count 8/12/16 (grid shows 12/16 in chat mode, shrink blocked when a removed seat is taken), invite sheet at the bottom with share-room removed from the info sheet, room-back-button gone, owner DP opens the owner's profile, Today #N pill and ranking sheet (2 kinds x 4 periods), people lists that open profiles, treasure 60s countdown then OPEN then loot, and /mic hiding the bottom nav.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{id}/seat-count", "issue": "Shrinking drops seat entries, so lock states go with them. Pending seat requests or invites for removed indices are not cleaned up."},
+      {"endpoint": "GET /api/rooms/{id}/rank-today", "issue": "Aggregates every room's gift_logs for today (to_list 5000) on each 30s poll from every client. Fine for now; will get expensive at scale."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Room.jsx game sheet", "issue": "FIXED BY TESTER: the X button room-game-exit was hidden (display:none) by [&>button.absolute]:hidden. Changed it to [&>button.absolute:first-child]:hidden so only shadcn's default close is hidden.", "selector": "[data-testid=room-game-exit]", "priority": "HIGH"},
+      {"component": "PeopleSheet.jsx", "issue": "FIXED BY TESTER: runtime crash 'Cannot read properties of undefined (reading toLocaleString)'. When kind switched to gifters, the stale followers rows (no value) rendered for one frame. Now guarded with (r.value || 0). Stale rows can still flash for a moment; the cleaner fix is to reset rows on close or key the rows by kind.", "selector": "[data-testid=people-sheet-gifters]", "priority": "CRITICAL"},
+      {"component": "GiftCombo.jsx ComboButton auto mode", "issue": "The auto interval is recreated on every Room re-render. onSent is an inline arrow in Room.jsx, so fire changes and the setInterval resets. Measured send rates: Slow (1200ms) about 1 send per 3s, Normal 3 per 3s, Fast 5 per 3s. In a busy room where messages arrive more often than every 1.2s, Slow mode may never fire. Fix: keep onSent/onClose in refs or wrap them in useCallback in Room.", "selector": "[data-testid=combo-speed-slow]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Profile privacy (show_follows=false)", "issue": "The profile shows '—' and the followers button does nothing (guarded by u.followers != null), so the privacy message in PeopleSheet can never be reached from the UI. The API correctly returns 403 'Due to the privacy settings...'. Either open the sheet anyway to show the message, or treat this as by design.", "affected_selectors": ["profile-followers-button", "people-empty"]}
+    ],
+    "design_issues": [
+      {"screen": "Room top bar row 2", "issues": ["On a 400px width the row (heat, treasure, rank pill, mode, announcement, wifi) overflows: room-screen scrollWidth is 454 vs 400. The announcement pill and voice-status icon are clipped, and the content shifts sideways when scrolled into view. Add overflow-x-auto/no-scrollbar or truncate."]},
+      {"screen": "Room chat/ktv seat grid", "issues": ["The floating GAME button (right-3 top-14) overlaps the 4th seat ('4 mic') in chat mode."]},
+      {"screen": "Room seat settings", "issues": ["Mic seats 8/12/16 is shown in singing/battle modes, where only the host seat is rendered, so the change has no visible effect there."]},
+      {"screen": "Lucky gift combo", "issues": ["Auto mode turns ON right after sending a lucky gift, so it keeps spending coins until stopped. Consider defaulting to OFF or showing a clear indicator. Also, the pulsing combo button is never 'stable'; this is only an automation note."]},
+      {"screen": "Room entry", "issues": ["The VIP entry effect overlay intercepts taps for about 8s after entering, so the GAME and other buttons cannot be tapped during it (pre-existing)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter36_room_features.py", "/app/backend/tests/ui_setup_iter36.py", "/app/backend/tests/cleanup_iter36.py", "/app/test_reports/pytest/iter36.xml"],
+  "action_items": [
+    "Stabilize ComboButton auto interval: use refs for onSent/onClose, or useCallback in Room.jsx",
+    "Reset PeopleSheet rows when kind changes or the sheet closes, so stale rows of the wrong kind never render",
+    "Fix the room top-bar second row overflowing on mobile",
+    "Move the GAME floating button so it does not cover seat 4 in chat/ktv",
+    "Decide on the privacy UX: let followers-button open the sheet with the privacy message when hidden",
+    "Optionally hide or disable seat-count options in singing/battle modes"
+  ],
+  "critical_code_review_comments": [
+    "Room.jsx closeGame relies on history.state.roomGame. If Room unmounts while the game is open (for example minimize from a BigWin banner), a dangling history entry stays behind. Minor.",
+    "TreasureBox shows the TopLooters popup to anyone who enters the room shortly after a box ended, even if they did not take part.",
+    "server.py is 4954 lines; it should be split into routers."
+  ],
+  "updated_files": ["/app/frontend/src/pages/Room.jsx", "/app/frontend/src/components/PeopleSheet.jsx", "/app/backend/tests/test_iter36_room_features.py", "/app/backend/tests/ui_setup_iter36.py", "/app/backend/tests/cleanup_iter36.py"],
+  "success_rate": {"backend": "100% (10 passed, 1 skipped; the skipped shrink-block case was verified manually with curl)", "frontend": "90% (2 bugs fixed by the tester, 1 medium combo-timing bug open)"},
+  "seed_data_creation": "Created temporary TEST_ users (emails test_i36*), a TEST_i36_chat room, and TEST_LuckyI36/TEST_LuckyUI lucky gifts through temporary developer sessions. All were deleted by id or by the test_i36 tag. Owner test gifts (vg_5 to Home B, and the lucky gift to self) remain in gift_logs, so treasure progress and room rankings went up; boxes #9-#11 were opened. Room bae6e3 seat count was restored to 8 (9 seats incl. host).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use mobile 400x800. Owner has a VIP9 entry effect, so wait about 9s after entering a room before tapping. Owner and new users get a Daily Check-in popup on non-room pages; click 'Later'. For developer endpoints, insert a temporary user_sessions doc for aahankhan88998@gmail.com (see ui_setup_iter36.py). Room bae6e3 is in singing mode, so test the seat grid in a TEST_ chat room. Treasure progress is far ahead of target, so any gift opens a new box once the previous box has ended (120s cycle). Customer case was reproduced as the room owner (owner@ktvroom.com) on the given room; a non-staff user's exit path is the same code and was not run separately.",
+  "rca of the issue": "Original bug: closing the game sheet used router-level navigation/back, which left the room. The new code pushes a {roomGame:true} history entry when the game opens and pops it on close; popstate only closes the sheet. Verified that X, Back, Esc and outside tap all keep /room/<id>. During verification the X itself turned out to be invisible because the Tailwind arbitrary variant [&>button.absolute]:hidden matched the custom exit button as well as shadcn's close button; limiting it to :first-child fixed it."
+}

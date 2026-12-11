@@ -1,0 +1,48 @@
+{
+  "summary": "Iter38: tested the Cover Song grid and full-screen player, cover gift/share/follow/like APIs, and Colour Card game totals/HOT/Repeat/Top Winners at mobile 400x800. Backend: 12/12 pass (1 lucky-gift test was skipped in the main file and covered by an edge test that adds a temporary lucky gift and removes it). Frontend: almost every flow works: /covers 2-column grid -> /cover/<id> full screen with no bottom nav; scene; rank pill 'Hot No. 2'; play/pause overlay; progress moves (0:04 -> 0:12); like count + Liked toast; comment sheet adds a comment and the count goes 0->1; gift sheet -> Rose Girl x1 -> 'Owner sent TEST_i38Singer Rose Girl x 1' in the feed, coins pill shows 520; follow (+) disappears after following; more-sheet shows copy/profile/report for others and copy/profile/private/delete for own; Sing -> /mic?song=sample_safar opens the studio; Me page and profile covers show as a grid and open the player; Back returns to /me. Game: card totals (coins + players) from user B show up live in the owner's view; HOT moves to the card with the most coins; Repeat appears only after a previous-round bet and repeats the same cards and amounts; Top Winners shows 5 unique users with #1 in the centre and a crown. Two bugs: the Share button count never goes up when the clipboard is unavailable, and BGM has no tracks, so background music never plays.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/covers/{id}/gift", "issue": "Users can gift their own cover. Coins turn into diamonds and charm for themselves (confirmed: coins 5000->4480, diamonds 0->520), and gift_coins pushes up their own city rank. Could be farmed. Consider blocking self-gifts (400)."},
+      {"endpoint": "POST /api/game/repeat", "issue": "Can be called several times in the same round. Each call re-places the previous round's bets (confirmed my_bets doubled: black 50->100, blue 100->200). Repeat stays visible after use, so a double tap doubles the stake. Consider allowing one repeat per round, or hiding Repeat once my_bets is not empty."},
+      {"endpoint": "POST /api/covers/{id}/share", "issue": "Does not check deleted:true, unlike get/gift."},
+      {"endpoint": "GET /api/covers/{id}", "issue": "Each view loads up to 5000 covers plus all users in the city to work out the rank (O(N) per open). Also plays goes up on every GET, including the owner's own views and refreshes."},
+      {"endpoint": "GET /api/bgm", "issue": "Returns [] in this environment, so the player never plays background music and toasts 'No background music added yet' when BGM is toggled."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CoverPlayer share()", "issue": "`await navigator.clipboard?.writeText(...)` runs BEFORE api.post('/share'). When clipboard write fails (headless, http, many in-app webviews/iOS), it throws, the catch shows an error toast and the share API is never called. Share count stayed 0 after clicking (DB has no shares field). Fix: call the share API first, or wrap the clipboard call in its own try/catch (fall back to navigator.share).", "selector": "[data-testid='cover-share'], [data-testid='cover-more-copy']", "priority": "MEDIUM"},
+      {"component": "CoverGiftSheet balance", "issue": "For the owner (unlimited coins) the balance shows a raw number (100258) instead of the unlimited/infinity icon used in the game.", "selector": "[data-testid='cover-gift-balance']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Cover player BGM", "issue": "There are no BGM tracks, so the requested 'BGM plays with the song' never happens. Seed or upload a default BGM, or fall back to the song's instrumental.", "affected_selectors": ["cover-bgm-toggle"]}
+    ],
+    "design_issues": [
+      {"screen": "Cover player", "issues": ["Title '#TEST_i38 UI Cover · Sample Track' and the marquee are white text with no shadow over a bright scene image; the first characters are hard to read. Add a text-shadow or a bottom gradient scrim.", "The top ~40% of the screen is a flat dark gradient (the scene image only fills the bottom 58%), so it looks empty.", "The Sonner toast at the top covers the coins and rank pills."]},
+      {"screen": "Colour game cards", "issues": ["The HOT badge (top-right) and the my-bet pill (top-centre) overlap on the narrow 4-column cards.", "Grammar: '1 players' should be '1 player'."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_cover_player_game_iter38.py", "/app/backend/tests/test_cover_gift_edge_iter38.py", "/app/backend/tests/ui_setup_iter38.py", "/app/test_reports/pytest/iter38.xml"],
+  "action_items": [
+    "Fix CoverPlayer share(): call POST /covers/{id}/share regardless of whether the clipboard write works",
+    "Provide at least one BGM track (or a fallback) so BGM actually plays in the cover player",
+    "Stop accidental double Repeat bets (one repeat per round, or hide/disable Repeat after use)",
+    "Consider blocking self-gifting on your own cover",
+    "Improve cover title contrast over the scene; fix HOT/my-bet badge overlap; fix '1 players'"
+  ],
+  "critical_code_review_comments": [
+    "CoverMore delete has no confirm dialog: one tap deletes the cover.",
+    "cover-follow is a <span onClick> nested inside the singer <button>; it works, but it is not accessible from the keyboard.",
+    "ColorGame timer ring hardcodes 30/8 instead of using GAME_BET_TIME/GAME_REVEAL_TIME from the server.",
+    "HOT ties are picked arbitrarily (black/pink both had 50; pink got HOT).",
+    "game_bet and game_repeat check the max-cards limit in a non-atomic way (race between distinct() and insert_many)."
+  ],
+  "updated_files": ["/app/backend/tests/test_cover_player_game_iter38.py", "/app/backend/tests/test_cover_gift_edge_iter38.py", "/app/backend/tests/ui_setup_iter38.py"],
+  "success_rate": {"backend": "100% (12/12 incl. edge)", "frontend": "~92% (share count bug; BGM inert)"},
+  "seed_data_creation": "Created TEST_ users (TEST_A/B/LG x6 incl. test_i38ui_140e1) and their covers. A temporary lucky gift was added and then deleted. All 6 TEST users I created were deleted by user_id, along with their game_presence rows; their covers were soft-deleted; the owner's follow was toggled back off. Side effects that were not reverted: owner exp went up from cover gifts (+2600 coins gifted); a few game_bets/game_rounds rows from test bets remain in history (round winners whose users were deleted are filtered out of Top Winners).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export REACT_APP_BACKEND_URL=... && python -m pytest tests/test_cover_player_game_iter38.py tests/test_cover_gift_edge_iter38.py -p no:xdist -o addopts='' (reads MONGO_URL/DB_NAME from backend/.env). New users get 5000 coins (not 500); the cheapest gift p_bouquet ('Rose Girl') costs 520. For UI: ui_setup_iter38.py create builds a TEST singer with a 30s wav cover. The splash screen overlays the page for ~2s after every page.goto. In the browser, use page.context.browser.new_context().request to act as a second user. Not verified in the UI: the game-winners-list rows (#6+), because only 5 unique winners existed in the last 40 rounds; the room game sheet variant was also not tested.",
+  "rca of the issue": "Share count: CoverPlayer.share() awaits navigator.clipboard.writeText before the API call; a rejected clipboard promise jumps to catch, so /api/covers/{id}/share is never called. Repro: open /cover/<id> in headless Chromium, tap Share -> count stays 0 and the cover doc has no 'shares'. Mitigation: make the clipboard write best-effort."
+}

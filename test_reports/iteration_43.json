@@ -1,0 +1,26 @@
+{
+  "summary": "Tested 3 items at 390x844 mobile size. BUG 1 (room GIF panel closing right away) is fixed: in owner room bae6e3b35177463ab0cc32fa606303ee, comment button -> GIF button opens room-gif-button-panel and it stays open after 3s. The comment form stays open too, and the Add GIF tile shows. Clicking the panel header does not close it. Tapping a sticker sends it to room-chat-list (2->3 items) and closes the panel. The Close button and tapping GIF again both close it. BUG 2 is fixed: on /me, me-following-btn and me-followers-btn open people-sheet-following / people-sheet-followers with the other user's row (counts 1/1), and tapping a row opens /user/{id}. FEATURE 3 works: feedback sent from /settings/feedback (toast shown, textarea cleared) and via POST /api/feedback creates a 'feedback' notification for the owner. Its text is 'sent feedback (kind) · ID <display_id>: <text>' and it shows in the owner's Inbox Official & System list. The Inbox row label is 'Your Voice Official', not 'Official & System'.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "POST /api/feedback", "issue": "If the owner sends feedback, notify_user skips it because the sender is the receiver, so the feedback is only stored in db.feedback. An owner can also silence 'feedback' via privacy notif_off. Fine, just noting it."}
+  ]},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Room", "issues": ["The VIP entrance animation briefly covers the whole room screen, including the chat input and GIF panel, for a few seconds after entering. This existed before and is not a regression."]},
+      {"screen": "GIF panel", "issues": ["The 3D emoji sticker tiles inside room-gif-button-panel have no data-testid; only uploaded GIFs have my-gif-item."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter43_feedback_follow.py", "/app/test_reports/pytest/iter43.xml"],
+  "action_items": ["Optional: add a data-testid to the 3D emoji tiles in the GifButton panel"],
+  "critical_code_review_comments": [
+    "Room.jsx onBlur uses a DOM query (document.querySelector for room-gif-button-panel) to decide whether to keep the bar open. It works, but it is brittle. Lifting the GIF open state into BottomBar would be cleaner.",
+    "POST /api/feedback has no rate limit, so a user can spam every owner's inbox."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter43_feedback_follow.py"],
+  "success_rate": {"backend": "100% (4/4)", "frontend": "100%"},
+  "seed_data_creation": "Created test users TEST_i43 x2 (t43_*@x.com) and TEST_Alice/TEST_Bob (t43a_/t43b_*@x.com, password Test@1234), who follow each other. Feedback records TEST_feedback_* / TEST_ui_feedback_* and their owner notifications were left in place. A sticker message was sent to the owner room chat.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The owner room is /api/rooms/mine -> bae6e3b35177463ab0cc32fa606303ee. Wait about 9s after entering a room so the entrance effect finishes before screenshots. On Inbox the check-in popup appears after a few seconds; close it with data-testid=checkin-popup-later. The Official row label is 'Your Voice Official'."
+}

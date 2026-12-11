@@ -1,0 +1,31 @@
+{
+  "summary": "Frontend-only retest of the Firebase Phone Auth reCAPTCHA fix on /login at 390x800, with console logs captured. The 'reCAPTCHA has already been rendered in this element' error is FIXED: it did not appear in toasts, console or page errors on the first Send OTP, after Back and reopening the phone view (unmount and remount), or after a rapid double-click. The real Firebase key works: /api/auth/phone/config returned 200, identitytoolkit recaptchaParams and recaptchaConfig returned 200, and the invisible reCAPTCHA v2 widget rendered. Clicking Send OTP once started Firebase verification straight away. Because the test browser is headless, Google showed a reCAPTCHA image challenge ('select motorcycles/bus'), so the flow stopped there. The OTP step and the 'OTP sent' toast could not be reached, and no Firebase error code came back. A real user would solve or skip that challenge, after which Firebase sends the SMS. Email login with owner@ktvroom.com / Owner@123 works and redirects to /.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PhoneLogin sendOtp", "issue": "If the user closes the reCAPTCHA image challenge by tapping outside it, the signInWithPhoneNumber promise never settles. The button stays on 'Sending...' and is disabled until the user taps Back. Seen after the challenge was dismissed and 4s passed.", "selector": "[data-testid='phone-send-otp']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "MEDIUM: Add a way out of the stuck 'Sending...' state when the reCAPTCHA challenge is dismissed. For example, add a timeout of about 60s (Promise.race) that calls dropVerifier, sets busy to false and shows a 'Verification cancelled, try again' toast. Or pass the RecaptchaVerifier 'expired-callback' and reset there.",
+    "LOW: holderRef is never attached to any element (no ref= anywhere), so dropVerifier's holderRef.current.innerHTML='' never runs and the code falls back to getElementById. Attach ref={holderRef} to #recaptcha-container in Login, or remove holderRef.",
+    "LOW: FB_ERR lists 'auth/operation-not-allowed' twice, and the second entry silently overrides the first. Remove one.",
+    "LOW: Old reCAPTCHA challenge iframes (bframe) stay in document.body after verifier.clear(). Two challenge iframes were present after one remount. This is harmless but builds up."
+  ],
+  "critical_code_review_comments": [
+    "The getVerifier double check after the await and the busy guard stop a second verifier from being created. After the rapid double-click only 1 reCAPTCHA anchor iframe was present.",
+    "A fresh child div is created on each mount and holder.innerHTML is cleared, which avoids re-rendering into the same element. Confirmed working across unmount and remount.",
+    "The console log 'Failed to initialize reCAPTCHA Enterprise config. Triggering the reCAPTCHA v2 verification.' is Firebase falling back to v2 because reCAPTCHA Enterprise is not enabled. It is not a code bug; enabling Enterprise or SMS defense in the Firebase console is optional.",
+    "The 401 console errors come from the auth check before login (/api/auth/me) and are expected."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100% of requested checks (no 'already rendered' error in 3 scenarios, email login OK). Real OTP delivery could not be reached because headless Chrome gets an image challenge."},
+  "test_credentials": "owner@ktvroom.com / Owner@123 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Headless Playwright always gets a reCAPTCHA v2 image challenge on Send OTP, so the OTP step cannot be reached automatically. To get past it, add Firebase test phone numbers in the Firebase console, or set auth.settings.appVerificationDisabledForTesting. Send OTP on its own starts Firebase verification with a single verifier."
+}

@@ -1,0 +1,31 @@
+{
+  "summary": "Tested iteration-48 batch on mobile 390x800 against the public URL, through the backend (pytest, 7/7 passed) and the UI (Playwright). Working: Me Visitors sheet; Backpack VIP tab showing VIP5 and VIP2 with Use/Remove, and equipped.frame changes correctly; Settings 'Disable entry effects' switch saves room.no_entry_fx=true; room-online-count (1, then 2); Room users sheet lists users and tapping one opens the profile card; 3D toggle (localStorage hide_gift_fx); leave-seat button shows only when seated and leaves the seat; pool badge is in room-pool-row under the stage, not in the header; Music sheet takes multiple files, shows a 3-track playlist, and next/prev switch the playing track; Colour Card shows 200K/500K chips and a 200,000 bet takes coins from 1,000,000 to 800,000; Owner Store form saves days=30 and the Store card shows '30 days'; buying writes timed_items with exp about now+30d; family badge shows on the Me page and the profile page, and the profile API returns family. One bug: when a room has no_entry_fx=true, a user who has just entered still sees their own entry effect (details in rca).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Room entry effects (hooks/useRoom.js + pages/Room.jsx onEffect)", "issue": "Room has no_entry_fx=true, but a user who has just entered still sees their own VIP video entry effect (seen: 'TEST_UIA entered the room' video-entry-effect on A's own screen). Other users' entries are correctly hidden once state is loaded.", "selector": "[data-testid=video-entry-effect]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "rca of the issue": "On the first load, useRoomState.load() calls giftRef.current(g) for 'enter' messages from the last 15 seconds BEFORE setState(data). Room.jsx sets noEntryRef.current = !!state?.room?.no_entry_fx only during render, so on that first call it is still false and the entry effect is queued. Repro: room with no_entry_fx=true, user with VIP>=1 whose presence is stale enters, and their own entry video plays. Fix: set the flag from the response before the callbacks run, e.g. pass data.room.no_entry_fx to the callback (giftRef.current(g, data)) and check it in onEffect, or call setState(data) and update the ref before dispatching the effects.",
+  "test_report_links": ["/app/backend/tests/test_iter48_backpack_vips_store_days_family.py", "/app/backend/tests/ui_setup_iter48.py", "/app/test_reports/pytest/iter48.xml"],
+  "action_items": [
+    "Fix the first-load race so no_entry_fx also hides the entering user's own entry effect (see rca).",
+    "Optional: unequipping a VIP 'entry' slot in Backpack does not stop the VIP video entry. onEffect plays /ventry/vipN.mp4 whenever vipLv>=1, whatever equipped.entry is. Check whether Remove should also turn off the VIP entry video.",
+    "Optional: the Me page Visitors count uses count_documents on profile_visits, which has one row per visitor per day. The sheet lists distinct visitors, so the count can be higher than the list.",
+    "Optional: toggleHideFx in Room.jsx calls localStorage and toast inside the setState updater. In StrictMode the updater can run twice and show the toast twice. Move these side effects out of the updater."
+  ],
+  "critical_code_review_comments": [
+    "Backend vip_item_toggle checks expiry and the slot; it returns 400 for a VIP level the user never owned. Good.",
+    "The review request mentions POST /api/admin/users/{uid}/vip with {level, days}. That endpoint takes FlagIn. Granting a VIP level is done by POST /api/admin/users/{uid}/vip-level, which is what the tests use.",
+    "server.py is 6057 lines and Room.jsx is very large; consider splitting them.",
+    "The vip5_test@test.com / Test@1234 login returned 401, so test_credentials.md looks stale for this user."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter48_backpack_vips_store_days_family.py", "/app/backend/tests/ui_setup_iter48.py"],
+  "success_rate": {"backend": "100%", "frontend": "92%"},
+  "seed_data_creation": "Created TEST_ users, a family, a room and a store item, and deleted all of them by id afterwards (cleanup verified: 0 left). The owner account was only used for logging in, granting VIP to TEST users, and adding and removing the TEST store item.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with '-n 0' (pytest.ini adds xdist). ui_setup_iter48.py creates users A (VIP2+5, family owner, room owner) and B (family member, visitor), and 'cleanup' removes them. To re-trigger entry messages, set room_presence.last_seen=0 and rooms.welcomed={} for the TEST room only. Voice drop and battery use cannot be tested headless; there were no page JS errors in the room (only the 401s from /auth/me before login)."
+}

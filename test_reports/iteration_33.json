@@ -1,0 +1,36 @@
+{
+  "summary": "Tested Treasure Box (backend + UI at 400x800) and the bottom nav redesign. Backend: 7/7 pytest passed. Covered: the status shape; gifting increments progress by 500K per vg_5; crossing 10M opened box #2 (opened=2, target 17M, active with slots 40, left 40, prize 1M, ends_at about now+60); WS treasure_open went to room A and treasure_banner went only to the other room (TEST_ room B), not to room A; 41 concurrent loots gave 40x200 and 1x400 'All 40 loots are taken!'; the shares sum to exactly 1,000,000; each looter's coins went up by their amount; 40 treasure_loot WS events; the 'left' values were unique (0..39, no race); a second loot gives 400 'already looted'; after ends_at a loot gives 400 'Treasure box closed'; 'last' shows top 40 sorted descending; unknown room/box gives 404. UI: in room B the widget showed the progress bar and 'Next Box in 3M Coins'; when box #3 opened the gold banner 'Treasure Box Open in Room Madhur Sangeet | Tap To Join & Loot!' appeared, and clicking it went to /room/<A> with the popup open. Box #4 test: popup showed countdown 59s, 40/40 loots left, 'Tap the box to loot!'. Tapping showed the '+3,359' float, 'You looted 3,359 coins!' and 39/40. A second tap did nothing. Hide closed the popup, the widget showed 'OPEN!', and clicking the widget reopened it. At 60s the popup closed and Top Looters appeared (treasure-looter-1 Home B 3,359). Close worked, and the widget went back to 'Next Box in 7M Coins' with a 0% bar. Bottom nav: all 5 nav-item-* go to the right page, and the active item shows a .nav-dot with the pink-to-purple gradient in a curved bump. Room A now has opened=4 and treasure_gift=24M.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{id}/treasure/{box_id}/loot", "issue": "There is no require_member or presence check. Any logged-in user who knows the box_id can loot without entering the room."},
+      {"endpoint": "treasure_add", "issue": "Shares are generated ahead of time for 40 slots, so any prize not looted is lost. Example: box #4 had 1 looter, who got 3,359, and about 996K went unclaimed. Also, gifting that crosses a target while another box is active (or one big gift that crosses two targets) only opens a box on the next gift. This may be intended; please confirm."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TreasureBox BoxPopup on room load", "issue": "After the banner click (a full reload via window.location.href), the app splash loader sits on top of treasure-popup for several seconds while the 60s countdown keeps running. During that time a force-tap on the box is swallowed by the splash. The box only becomes tappable once the splash is gone. Consider using SPA navigate() instead of a full reload, or making sure the popup renders above the splash.", "selector": "[data-testid='treasure-loot-button']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Room A after gifting", "issues": ["Full-screen gift video animations (Cello Angel) can cover the treasure widget and the OPEN! state while a box is live. This is not a treasure bug, but the widgets compete for attention."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter33_treasure_box.py", "/app/test_reports/pytest/iter33_treasure.xml"],
+  "action_items": [
+    "Optional: check presence (require_member) in treasure_loot",
+    "Optional: use react-router navigate in TreasureBanner, or put the treasure popup above the splash, so the loot window isn't hidden on join"
+  ],
+  "critical_code_review_comments": [
+    "The treasure_loot atomic find_one_and_update correctly blocks double loots and overfill. The share index box['count']-1 is unique per looter (checked with 41 concurrent requests).",
+    "ROOM_SOCKETS is in-memory. This works with the current single uvicorn worker, but banners and broadcasts will break if the app is scaled to more than one worker.",
+    "TreasureBox: the expiry effect depends on [active, now] and can call load() 2-3 times while the request is in flight after ends_at. Harmless.",
+    "The banner is only delivered to users connected to a room WS. Users on the home or other pages never see it (matches 'ALL other rooms')."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter33_treasure_box.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% (1 low UX issue)"},
+  "seed_data_creation": "Created 43 TEST_tb* users and room TEST_TreasureB. All were deleted by user_id/room_id afterwards, along with their presence and wallet_logs. Room 'Madhur Sangeet' was moved from 3M to 24M treasure_gift (boxes #2, #3, #4 opened). Owner gifted about 21M of vg_5 to homeb, which raised homeb's charm/diamonds. homeb looted box #4 (+3,359 coins).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Madhur Sangeet bae6e3b35177463ab0cc32fa606303ee now has opened=4, progress 24M, next target 31M (14 vg_5 gifts from owner). Clicks on homeb may be blocked by the Daily Check-in dialog on '/'; press Escape first. On the room page, treasure-loot-button keeps animating, so use force=True after the splash is gone. test_iter33_treasure_box.py runs with -n 0 (takes about 67s, includes a wait for the 60s close)."
+}

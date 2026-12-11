@@ -1,0 +1,29 @@
+{
+  "summary": "Iter37: tested the VIP rule for 12/16 seats (backend and UI), the Top Gifters strip on /me and /user/<id>, the Admin/Block/Mute lists in room info with Remove Admin/Unblock/Unmute, and the lucky combo auto speed. Everything requested works. Backend: 14/14 pytest pass. Frontend: all flows pass at 400x800. A few small design notes below.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Me page Top Gifters strip", "issues": ["The strip gradient fades to transparent on the light Me page, so the right side is white and the ChevronRight (text-white/50) can't be seen. The 'No gifts yet' text (text-white/50) would also be unreadable on /me for a user with no gifters. On UserProfile (dark background) it looks fine."]},
+      {"screen": "Room with 12/16 seats", "issues": ["The Host seat sits under all 16 mic seats at the bottom-right. The floating GAME/Sheep Fight bubble covers the '4 mic' seat. The combo speed/AUTO controls overlap the chat feed and the 'Invite Earn' banner sits partly under the combo button."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter37_vip_seats_lists.py", "/app/backend/tests/ui_setup_iter37.py", "/app/test_reports/pytest/pytest_iter37.xml"],
+  "action_items": [
+    "Optional: on /me, give the Top Gifters strip a solid background, or use dark text and icon colours, so the chevron and 'No gifts yet' can be read on the light page",
+    "Optional: check the 16-seat layout (Host seat position, GAME bubble covering seat 4)"
+  ],
+  "critical_code_review_comments": [
+    "set_seat_count: the VIP gate works (vip_alive + vip_level; role owner bypasses). An admin of the room is checked against their own VIP level, not the room owner's. That matches the rule as written.",
+    "If a room is set to 12/16 seats and the owner's VIP expires or drops, the room keeps its extra seats. Nothing shrinks them back. Decide if this is intended.",
+    "RoomInfo.ListBlock is defined inside the render, so it is a new component type on every render and its children remount each time. Small cost; better to move it out to module level.",
+    "Combo fire(): busy-ref skips a tick if a POST takes longer than the interval. On fast mode with slow networks the real rate will be below 1 per 0.3s. Measured here, all gaps were 0.3s."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter37_vip_seats_lists.py", "/app/backend/tests/ui_setup_iter37.py"],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "100%"},
+  "seed_data_creation": "Created temporary TEST_ users (test_i37_*/test_i37ui_*), rooms TEST_i37_room/TEST_i37_ui_room, a lucky gift lucky_test_i37 (price 1, 0% return), and their gift_logs. All were deleted by id/name. The owner room bae6e3b35177463ab0cc32fa606303ee is back to 8 seats (9 incl. host). homeb and the seeded users were not changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: python -m pytest tests/test_iter37_vip_seats_lists.py -p no:xdist -o addopts='' (needs MONGO_URL/DB_NAME/REACT_APP_BACKEND_URL exported). GET /rooms/{id}/state needs POST /rooms/{id}/enter first (423). For UI, ui_setup_iter37.py create/cleanup builds a host with a room, admin/block/mute users, 3 gifters and a lucky gift. Press Escape to dismiss the checkin-popup after login. The browser automation env has no pymongo: change VIP during UI tests with owner POST /api/admin/users/{uid}/vip-level {level, days}. Measured combo rates: slow 5 per 6s, normal 6 per 4s, fast 20 per 6s (0.3s gaps)."
+}

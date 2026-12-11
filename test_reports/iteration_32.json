@@ -1,0 +1,31 @@
+{
+  "summary": "Tested Home revamp (HomeTop: Room header, search, trophy->/leaderboard, My Room sheet, Friends, live friend DPs), /api/home/quick, /api/leaderboard kind=room + wealth/charm + /families/ranking, Leaderboard page tabs, Me page Ranking tile removal, /owner panel and self-gift. Backend 17/17 pass. Found and FIXED a critical frontend crash: switching Ranking tab Wealth/Charm -> Room crashed the app (Cannot read properties of undefined (reading 'room_id')). Everything else works on 400x800 mobile.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Leaderboard.jsx useBoard", "issue": "FIXED by testing agent. The app crashed when switching kind (wealth->room or ->family). useBoard reset rows inside useEffect, so for one render the new kind was paired with the old kind's rows and rowView('room', userRow) read r.room.room_id on undefined. Rows are now stored with a kind:period key and the hook returns null when the key doesn't match; it also ignores stale responses.", "selector": "[data-testid=leaderboard-kind-room]", "priority": "CRITICAL (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Leaderboard Family tab", "issues": ["Empty state says 'No ranking in this period yet', but Family has no periods. Use family-specific text (0 families exist in DB right now)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter32_home_quick_ranking.py", "/app/backend/tests/ui_setup_iter32_presence.py", "/app/test_reports/pytest/iter32.xml"],
+  "action_items": [
+    "Review the Leaderboard.jsx useBoard fix (keyed state) and keep it",
+    "Optional: family-specific empty-state text on the Family tab",
+    "Consider whether self-gifts should count toward wealth/charm/room rankings. Self-gifts by an owner with unlimited coins inflate all three boards (owner's 500,000 self-gift tops daily wealth/charm/room)."
+  ],
+  "critical_code_review_comments": [
+    "home_quick reads all fresh room_presence docs to build online counts. Fine at the current scale; at larger scale, filter by the room_ids in the result.",
+    "home_quick friends_online ignores presence.allowed (locked rooms). Tapping a friend in a locked room will hit the PIN gate, which is acceptable.",
+    "The check-in popup reopens on every full page reload after 'Later' (no session persistence). It also overlays the home circles, so a tap right after load closes the dialog instead of opening the room. This is expected behaviour, but a little noisy."
+  ],
+  "updated_files": ["/app/frontend/src/pages/Leaderboard.jsx", "/app/backend/tests/test_iter32_home_quick_ranking.py", "/app/backend/tests/ui_setup_iter32_presence.py"],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "100% after fix (1 critical crash fixed)"},
+  "seed_data_creation": "No records created. Side effects of the self-gift tests: owner sent 2 x 520-coin Rose Girl gifts to themself in Madhur Sangeet (gift_logs entries, plus small heat/charm/exp increments; owner has unlimited coins). Owner and homeb presence in room bae6e3... is refreshed (expires in 30s).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To show owner in homeb's friends_online, run tests/ui_setup_iter32_presence.py in the background (pings /enter every 8s). homeb display_id 196275, owner display_id 137977, owner room display_id 287670. Dismiss checkin-popup-later after each full reload before clicking home circles. Run pytest without -p no:xdist (pytest.ini uses xdist).",
+  "rca of the issue": "Leaderboard crash: React commits the render with new `kind` state before the effect that clears `rows` runs. rowView(kind, r) assumes the row shape matches kind, so user rows rendered as room rows throw. Repro: /leaderboard -> tap Room tab. Mitigation: tie fetched rows to the key they were fetched for (applied)."
+}

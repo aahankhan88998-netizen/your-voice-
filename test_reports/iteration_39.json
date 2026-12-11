@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the Referral panel, device ping, developer referral admin, Backpack, the Inbox Gifts split and blocking VIP coin purchases, both backend and frontend (mobile 400x800). Backend pytest: 20/20 passed. Covered: ping validation and storage, dev-only GET/PUT config, grant/remove access, 403 without access, and every send rule: clean pair ok (+5000 old/+2000 new), wallet_logs kind=referral, official DM + system notification to both users, temp email (mailinator and an extra domain the developer adds), temp number prefix, two IDs sharing a device_id are both illegal with no coins moved, same fp + same IP is flagged as clone, old and new ID on the same phone, older than 7 days, no device, already rewarded, duplicate in the list, unknown ID, same ID twice, more than 20 pairs or 0 pairs returns 422. VIP buy returns 403. Backpack: empty state, a cover gift groups by gift_id, a room gift shows in the backpack and creates a room_gift notification (not in the gift type). 6 concurrent sends of the same new ID: exactly 1 ok, coins credited once. Frontend: Me shows Backpack for everyone and Referral only with access; /referral without access redirects to /me; 20 rows, only digits accepted; results and history rows show 'Sent 5,000 + 2,000', 'Illegal: another ID on the same phone', 'Illegal: temp Gmail / email' and 'Not sent: ...'; rows clear after a send. Developer referral-admin: save settings works, search + Give Panel/Remove toggle works. Backpack tabs, frame Use/Remove equip toggle and gifts tab (Rose Girl x3) all work. Store tabs are frame/entry/theme/card/cp with no VIP. Inbox Gifts shows only the song gift and clicking it opens /cover/<id>. One UI bug: horizontal overflow on /referral.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "referral_check (clone rule)", "issue": "Clone detection = same fp (UA/screen/canvas/WebGL hash) + same /24 IP prefix as ANY other user. Different real people with the same phone model (e.g. iPhones on the same iOS version) behind carrier CGNAT or the same Wi-Fi share both, so they will be falsely marked 'Illegal: clone app'. Consider limiting this to recent devices or a time window, or using it only as a soft flag."},
+      {"endpoint": "GET /api/notifications/unread (Inbox Gifts badge)", "issue": "Older room-gift notifications created before this change still have type 'gift'. They count toward inbox-cat-gifts-badge, but the frontend filters them out of the list (text must include 'your song'), so the badge can show N while the list says 'Nothing here yet' until it is opened once."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Referral.jsx rows grid", "issue": "Horizontal overflow at 400px width: document scrollWidth is 436 and the referral-new-* input's right edge is at 436px, so the New ID column is cut off and the page scrolls sideways. Fix: add min-w-0 (or w-full min-w-0) to both inputs, or use grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)].", "selector": "[data-testid^='referral-new-']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Me page", "issues": ["The developer (is_developer) can use /referral in the backend, but the Referral tile only shows when user.referral_access is true, so the developer sees no tile unless it is granted to them. This is minor."]},
+      {"screen": "Referral page", "issues": ["Results and history rows use the same data-testid referral-result-<new_display>, so the same ID appears twice in the DOM after a send. Prefix the history rows differently, e.g. referral-history-<id>."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_referral_backpack_iter39.py", "/app/backend/tests/ui_setup_iter39.py", "/app/backend/tests/race_referral_iter39.py", "/app/test_reports/pytest/pytest_iter39.xml"],
+  "action_items": [
+    "Fix horizontal overflow of the 20-row grid on /referral (min-w-0 on the inputs / minmax(0,1fr) columns)",
+    "Make the clone-app rule less likely to flag different real people (same fp + /24 IP across all users ever) or show it as a warning",
+    "Optional: exclude older type 'gift' room-gift notifications from the Gifts badge (or migrate them to room_gift)",
+    "Optional: show the Referral tile for the developer too (is_developer)"
+  ],
+  "critical_code_review_comments": [
+    "referral_send: coins are credited after the referrals insert, which is protected by a partial unique index on new_id where status=ok. The race test confirmed this is safe. Credits and DMs are not transactional, so a crash mid-loop could leave one side unpaid. Acceptable for an MVP.",
+    "referral_check: the final 'old and new ID on the same phone' check can never trigger, because the earlier check already flags any other user on the same device_id. The reason text will always say 'another ID on the same phone'.",
+    "The illegal/not-found rows are also saved in referrals. This is fine for history but grows the collection when agents spam junk IDs. The history limit is 100.",
+    "The fp is computed on the client and can be spoofed, and device_id lives in localStorage/cookie, so clearing app data defeats the 'same phone' rule. The limits of detection that only runs in the browser are expected."
+  ],
+  "updated_files": ["/app/backend/tests/test_referral_backpack_iter39.py", "/app/backend/tests/ui_setup_iter39.py", "/app/backend/tests/race_referral_iter39.py"],
+  "success_rate": {"backend": "100% (20/20 + race test)", "frontend": "~95% (all flows work; 1 layout overflow bug)"},
+  "seed_data_creation": "All TEST_ users, devices, referrals, wallet_logs, notifications, dms, covers, gift_logs, rooms and the temporary developer session were deleted by id. app_settings key=referral did not exist before and was removed again, so defaults 5000/2000 apply. Pre-existing user a14634 (display 687028) already had referral_access and was not touched. The owner account was not modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend suite serially: pytest tests/test_referral_backpack_iter39.py -n 0 (the classes share module state). The suite creates its own developer session and cleans everything up. For UI: python tests/ui_setup_iter39.py setup (writes /tmp/ui39.json, including dev_token for the session_token cookie), then cleanup. Clicking Me tiles with force=True can miss because of the sticky bottom nav; scroll_into_view and click normally instead."
+}

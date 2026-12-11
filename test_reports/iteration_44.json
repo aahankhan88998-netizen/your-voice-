@@ -1,0 +1,34 @@
+{
+  "summary": "Tested the Golden Crystal pool rework (coins back of 500/900/1000, a candidate when a roll is 500, no candidate limit, hourly settle) in the backend (7/7 pytest pass, run twice) and the UI (mobile 390x800, owner room). Every roll was 500, 900 or 1000. back always equalled sum(rolls), and the sender's coins changed by -1000*N + back. The pool amount changed by +1000*N - back, a user was added as a candidate only once, max=0, and a user without enough coins got 400. Settle: a fake old pool doc with my TEST user as the only candidate was settled by the loop within about 20s. The winner got the whole amount, the status became 'settled', and the wallet notification 'You won the Golden Crystal pool: 54,321 coins!' was created. UI: the pool badge opens pool-sheet, the text mentions 1,000 / 900 / 500, the header shows 'Candidates (1)' without /max, and the chat shows 'got 2,400 coins back from Golden Crystal' (chat-pool_back).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "pool_gift_sent (server.py ~4990)", "issue": "The shortfall branch (pool balance lower than the sum of rolls) reads and then decrements in two separate steps. Two gifts sent at the same time can push the pool amount below 0. It only happens with a large count when the pool is small."},
+      {"endpoint": "POST /api/rooms/{id}/gift", "issue": "The 'got X coins back' message is posted before the 'sent Golden Crystal xN' gift message, so the chat shows the coins back before the gift."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Pool badge/sheet amount after a gift", "issue": "Room.jsx only dispatches the 'pool-ws' event for pool_candidate messages, not for pool_back ones. After a non-candidate gift the badge and sheet keep the old amount for up to 15s (the poll interval). Seen: the sheet showed 31,300 while the DB had 31,900.", "affected_selectors": ["[data-testid=pool-badge]", "[data-testid=pool-sheet-amount]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_pool_backs_iter44.py", "/app/test_reports/pytest/pytest_iter44.xml"],
+  "action_items": [
+    "In Room.jsx, also dispatch window 'pool-ws' for m.type === 'pool_back' so the pool badge updates right away.",
+    "Optional: post the pool_back/pool_candidate message after the gift message.",
+    "Optional: make the shortfall deduction atomic, for example with an aggregation-pipeline update that sets amount to max(0, amount - want)."
+  ],
+  "critical_code_review_comments": [
+    "Expected coins back is about 740 per 1000 (45%/35%/20%), so the pool grows about 260 per gift. The logic matches the request.",
+    "The receiver still gets diamonds for 70% of the total (POOL_PCT) and the pool is credited 100% of the total. Confirm this split is intended.",
+    "server.py is about 6000 lines and should be split into modules."
+  ],
+  "updated_files": ["/app/backend/tests/test_pool_backs_iter44.py"],
+  "success_rate": {"backend": "100%", "frontend": "95% (amount refresh delay)"},
+  "seed_data_creation": "TEST users, room, room messages and the fake old pool doc were created per run and deleted by id or key. Side effect on real data: the pytest gifts (41 per run, 2 runs) and 1 UI gift of 3 from the owner raised the real current-hour pool amount by about 10K net, and added 'got coins back' and gift chat messages to the owner room bae6e3b35177463ab0cc32fa606303ee.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && pytest tests/test_pool_backs_iter44.py -n 0. The settle test inserts a gift_pools doc with an old random key and waits for pool_loop (every 20s). Room state is at GET /api/rooms/{id}/state. The owner room is bae6e3b35177463ab0cc32fa606303ee."
+}

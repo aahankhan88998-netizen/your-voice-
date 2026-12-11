@@ -1,0 +1,26 @@
+{
+  "summary": "Iteration 41: tested one-phone-one-new-user-reward rule, owner access to Referral admin (GET/PUT /api/dev/referral, access grant), owner History (referrals daily/items, recharge & VIP payments), event banner broadcast (notification + official DM), event page illegal list / join 403. Backend 13/13 pytest pass; UI flows on mobile 400x800 all pass. No bugs found in requested features.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Owner panel tab bar (400px)", "issues": ["6 tabs scroll horizontally; when History is active the 'Users' tab gets clipped at the left edge - acceptable but consider 2 rows or icon tabs"]},
+      {"screen": "/referral panel header", "issues": ["Rule text in the orange card doesn't mention the new 'phone already got a new-user reward' rule (event page does)"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_owner_referral_history_iter41.py", "/app/backend/tests/ui_setup_iter41.py", "/app/test_reports/pytest/pytest_iter41.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "ref_event_join: dead code after unconditional raise HTTPException(403) - remove or guard with a flag",
+    "broadcast_event inserts a notification+DM for EVERY user per banner (insert_many batches of 1000) - fine now, but with many users this can be heavy; also the owner@ktvroom.com account receives the broadcast from the developer official account",
+    "history_referrals loads up to 3000 docs and aggregates in Python; consider a Mongo $group aggregation for daily stats",
+    "server.py is 5560 lines - should be split into routers"
+  ],
+  "updated_files": ["/app/backend/tests/test_owner_referral_history_iter41.py", "/app/backend/tests/ui_setup_iter41.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "All TEST_ users, devices, referrals, wallet logs, notifications, DMs, the TEST_Evt banner (+ its broadcast notifications/DMs by ref/name) and fake payments were created and deleted by id. Referral config restored.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run backend test with -n 0 (classes share module state): pytest tests/test_owner_referral_history_iter41.py -n 0. To get a different IP for device rule tests, update devices.ip in mongo. UI: python tests/ui_setup_iter41.py setup|cleanup creates agent/admin users + fake vip/coins payments. Radix tabs: click without force=True. Existing referral rows from E1 (agent a14634, owner) remain in DB - not created by tester."
+}

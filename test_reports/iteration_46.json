@@ -1,0 +1,38 @@
+{
+  "summary": "Phone OTP (Firebase) login test on mobile 390x800. The 'Phone login is not set up yet' message no longer appears: /api/auth/phone/config returns enabled:true, the Firebase SDK loads, and signInWithPhoneNumber runs with invisible reCAPTCHA. Send OTP still FAILS with the toast 'Firebase: Error (auth/api-key-not-valid.-please-pass-a-valid-api-key.).' The cause is the saved FIREBASE_API_KEY value. It is the literal placeholder string \"AIza...\" (9 chars, quotes included), not a real key. The config endpoint returns apiKey='\"AIza...\"', and Google identitytoolkit calls return 400 with key=%22AIza...%22. This is a config/secret problem, not a code bug. Backend: POST /api/auth/phone with a long invalid token or a fake JWT returns 401 cleanly (no 500), and short or missing tokens return 422. Email login and numeric-ID login (137977) work in both the API and the UI.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/auth/phone/config", "issue": "FIREBASE_API_KEY in the backend process environment (not in backend/.env) is the literal placeholder '\"AIza...\"' (9 chars, quotes included). enabled:true is misleading because only non-empty values are checked. Firebase rejects it with auth/api-key-not-valid.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/auth/phone/config", "issue": "Values are not stripped of surrounding quotes or whitespace. Consider .strip().strip('\"') and checking that the key starts with 'AIza' and is about 39 chars long, so a placeholder doesn't report enabled:true."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Phone login > Send OTP", "issue": "Shows the raw toast 'Firebase: Error (auth/api-key-not-valid.-please-pass-a-valid-api-key.).' because of the invalid API key. There is no friendly mapping in FB_ERR for auth/api-key-not-valid / auth/invalid-api-key / auth/invalid-app-credential.", "affected_selectors": ["[data-testid='phone-send-otp']"]}
+    ],
+    "design_issues": [
+      {"screen": "Login phone view (mobile)", "issues": ["Large empty white gap between the logo and the phone form. The form sits at the very bottom. Acceptable, but could be centered more."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_phone_otp_iter46.py", "/app/test_reports/pytest/pytest_iter46.xml"],
+  "action_items": [
+    "Ask the user to save the REAL Firebase Web API key (Firebase console > Project settings > General > Web API Key, format AIzaSy..., 39 chars, no quotes) as FIREBASE_API_KEY. The current value is the placeholder '\"AIza...\"'. Then restart the backend.",
+    "After the key is fixed, the user must also check in the Firebase console: Authentication > Sign-in method > Phone is enabled, and the preview/prod domain (sheep-fight-game--1x61ko71.preview.emergentagent.com) is in Authentication > Settings > Authorized domains. Otherwise auth/unauthorized-domain or auth/operation-not-allowed comes next.",
+    "Optional: harden phone_config to strip quotes and validate the key format. Add FB_ERR mappings for auth/api-key-not-valid.-please-pass-a-valid-api-key., auth/invalid-api-key, auth/invalid-app-credential and auth/internal-error."
+  ],
+  "critical_code_review_comments": [
+    "firebase_cfg uses os.environ.get(..., '') defaults and only checks that values are non-empty, so a placeholder secret passes as enabled.",
+    "phone_login: create_user followed by a separate update_one to set phone is not atomic. Two parallel first logins could race on the unique sparse phone index. Low risk.",
+    "The RecaptchaVerifier container is in the parent Login component, so it persists across view switches. That is fine."
+  ],
+  "updated_files": ["/app/backend/tests/test_phone_otp_iter46.py"],
+  "success_rate": {"backend": "100% (8/8 tests; config returns enabled but with an invalid key)", "frontend": "Email/ID login 100%; phone Send OTP blocked by an invalid API key (config)"},
+  "seed_data_creation": "None",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Check FIREBASE_API_KEY via curl /api/auth/phone/config (apiKey should look like AIzaSy... with 39 chars). The key is injected via the process env, not backend/.env. Run test_phone_otp_iter46.py. A real SMS cannot be verified. Use Firebase 'Phone numbers for testing' if one is configured.",
+  "rca of the issue": "The secret was saved as the placeholder text '\"AIza...\"' (quotes included). The frontend passes it to initializeApp, then identitytoolkit.googleapis.com/v2/recaptchaConfig and /v1/recaptchaParams return 400 and signInWithPhoneNumber throws auth/api-key-not-valid. Reproduce: /login > phone icon > +91 9876543210 > Send OTP. Fix: save the real Web API key."
+}

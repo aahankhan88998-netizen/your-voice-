@@ -1,0 +1,35 @@
+{
+  "summary": "VIP frame auto-equip + Backpack VIP tab. Reproduced the bug: owner grant via POST /api/admin/users/{uid}/vip-level (used by OwnerPanel 'Send VIP') never set equipped.frame, because admin_send_vip used v.get(slot) (empty when the owner has not uploaded a frame) instead of vip_slot_url(). The 4 pytest cases for VIP1/2/5/9 failed before the fix. After the 1-line fix they pass: /auth/me equipped.frame = /vip/orn{max(3,lv)}.webp; backpack vip.items has frame with equipped:true. UI at 390x844 with a VIP5 user: Me avatar shows the orn5 wings frame, and the Backpack VIP tab shows backpack-vip-frame with img /vip/orn5.webp, the amber active ring and '7 days left'.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/admin/users/{uid}/vip-level", "issue": "FIXED by testing agent: did not set the default VIP frame (used v.get(slot) instead of vip_slot_url). Root cause of the user's report for owner-granted VIP.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/admin/users/{uid}/vip (FlagIn)", "issue": "Legacy toggle sets vip:true without vip_level, so no frame is set and backpack vip is null. Remove this endpoint or route it through apply_vip/vip-level."},
+      {"endpoint": "startup fix_vip_frames", "issue": "Only backfills users whose equipped.frame does not exist. It also only runs at startup, not on new grants (now handled at grant time)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Backpack", "issues": ["VIP frame tile has no Use/Remove action. If the user equips a store frame, they cannot re-equip the VIP frame from Backpack.", "VIP frame is not listed under the 'Frames' tab (that tab shows 'Nothing here yet' for a VIP-only user), which may confuse users."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_vip_frame_backpack.py", "/app/test_reports/pytest/iter45.xml"],
+  "action_items": [
+    "Review the fix in admin_send_vip (server.py ~line 1844): it now uses vip_slot_url(v, body.level, slot)",
+    "Optional: add a Use action on backpack-vip-* tiles (equip the VIP slot again) and also show the VIP frame in the Frames tab",
+    "Optional: remove the legacy /admin/users/{uid}/vip toggle or make it set a level and frame"
+  ],
+  "critical_code_review_comments": [
+    "admin_send_vip duplicates apply_vip slot logic. Extract a helper (vip_equip_updates(lv)) to avoid this drift happening again.",
+    "Owner-uploaded frame priority was checked by reading the code only: vip_slot_url returns v[slot] first. No level has an uploaded frame in app_settings, and global settings were not modified."
+  ],
+  "updated_files": ["/app/backend/server.py", "/app/backend/tests/test_vip_frame_backpack.py"],
+  "success_rate": {"backend": "100% after fix (0% before)", "frontend": "100%"},
+  "seed_data_creation": "Pytest-created users test_vipf_<hex>@test.com (8 users, name TEST_vipframe) are left in the DB. The UI user was deleted by user_id.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use cookie auth (login sets cookies; no access_token in body). OwnerPanel uses /vip-level {level, days}. Check-in VIP and paid VIP go through apply_vip, which was already correct."
+}
